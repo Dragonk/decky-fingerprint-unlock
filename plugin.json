@@ -1,0 +1,11 @@
+{
+  "name": "decky-fingerprint-unlock",
+  "author": "Dragonk",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["fingerprint", "security", "lockscreen", "ally", "steamos", "cachyos", "bazzite"],
+    "description": "Unlock Steam's Gaming Mode lock screen with a fingerprint sensor (FocalTech FT9769 2808:a78a, Egis, Synaptics, etc.) on SteamOS, CachyOS Handheld, and Bazzite. Full English & Polish UI, distro-aware diagnostics, and PIN fallback.",
+    "image": ""
+  }
+}
