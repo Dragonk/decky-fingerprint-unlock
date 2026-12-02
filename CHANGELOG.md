@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 - 2026-12-02
+
+- Changed plugin display/folder name in `plugin.json` and `src/index.tsx` from `decky-fingerprint-unlock` to clean `Fingerprint Unlock`.
+- Preserved `systemd-inhibit` wrapper on `-f any` fallback in `main.py` and verified default `verify_all_fingers: true` (`fprintd-verify -f any`).
+
 ## 0.1.1 - 2026-12-02
 
 - Restored the animated SVG fingerprint icon on the Gaming Mode lock screen (matching `FlightDan/FingerprintUnlock-SteamOS` `bridge/index.js` layout and animations, with safe bottom-center fallback and localized PL/EN status text).

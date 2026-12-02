@@ -49,7 +49,7 @@ export default definePlugin(() => {
   };
 
   return {
-    name: "Decky Fingerprint Unlock",
+    name: "Fingerprint Unlock",
     titleView: <div className={staticClasses.Title}>{t("Fingerprint Unlock")}</div>,
     content: <Content />,
     icon: <FaFingerprint />,

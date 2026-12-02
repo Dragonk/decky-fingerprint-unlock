@@ -182,7 +182,7 @@ class Plugin:
                         self._user,
                         verify_bin=verify_bin,
                         verify_all_fingers=False,
-                        inhibit_bin=None,
+                        inhibit_bin=inhibit_bin,
                     )
                     run = await self._run(fallback_argv, timeout_s=window, track=True)
             finally:
