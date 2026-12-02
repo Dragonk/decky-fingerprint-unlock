@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0 - 2026-12-02
+
+- Initial release forked from `FlightDan/FingerprintUnlock-SteamOS` (`podothecat/decky-fingerprint-unlock`) with hardware/OS insights from `Dragonk/rog-xbox-ally-x-steamos/fingerprint-ft9769`.
+- Multi-distro support and diagnostics for **SteamOS**, **CachyOS (Handheld Edition)**, and **Bazzite** (`fprintd`, `pam_fprintd.so` in `/usr/lib/security` and `/usr/lib64/security`, `polkit-1`, `kde-fingerprint`, `system-auth`).
+- Native USB sysfs detection for **FocalTech FT9769 ESS (`2808:a78a`)** on ASUS ROG Xbox Ally X (RC73XA) as well as FocalTech `2808:a753`, Egis `1c7a:0588`, Synaptics, Goodix, and ELAN fingerprint sensors.
+- `fprintd-verify -f any` support (with automatic fallback) and enrolled finger slot listing.
+- Pure Python stdlib backend (compatible with Decky Loader v3.3.1).
+- Full **English & Polish** UI with automatic Steam client language detection (VDF + SP URL + `navigator.language`) and manual switcher.
