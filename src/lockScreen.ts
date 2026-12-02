@@ -62,65 +62,72 @@ export function unlock(): boolean {
   }
 }
 
+type VisualState =
+  | "waiting"
+  | "retrying"
+  | "no-match"
+  | "success"
+  | "cooling"
+  | "expired"
+  | "unavailable";
+
 interface OverlayStateDef {
-  glyph: string;
-  color: string;
+  visual: VisualState;
+  color?: string;
   labelKey: string;
-  pill?: boolean;
   button?: boolean;
 }
 
 const STATES: Record<string, OverlayStateDef> = {
   waiting: {
-    glyph: "◉",
-    color: "rgb(184,188,191)",
+    visual: "waiting",
     labelKey: "Touch the fingerprint sensor",
   },
   retry: {
-    glyph: "✕",
-    color: "rgb(255,200,44)",
+    visual: "no-match",
+    color: "#cf6b6b",
     labelKey: "Not recognised, try again",
   },
   success: {
-    glyph: "✓",
-    color: "rgb(255,255,255)",
+    visual: "success",
+    color: "#78b985",
     labelKey: "Verified",
-    pill: true,
   },
   recovering: {
-    glyph: "⋯",
+    visual: "retrying",
     color: "rgb(255,200,44)",
     labelKey: "Sensor hiccup, retrying",
   },
   cooling: {
-    glyph: "⧗",
-    color: "rgba(184,188,191,0.8)",
+    visual: "retrying",
+    color: "rgba(184,188,191,0.85)",
     labelKey: "Sensor cooling down, {0}s",
   },
   expired: {
-    glyph: "◉",
+    visual: "waiting",
     color: "rgb(255,255,255)",
     labelKey: "Tap to scan again",
     button: true,
   },
   unavailable: {
-    glyph: "—",
+    visual: "unavailable",
     color: "rgba(184,188,191,0.6)",
     labelKey: "Fingerprint unavailable",
   },
 };
 
-const PILL_STYLE: Partial<CSSStyleDeclaration> = {
-  padding: "11px 24px",
-  borderRadius: "3px",
-  background: "rgba(0,0,0,0.75)",
-  border: "1px solid rgba(255,255,255,0.15)",
-};
+const FINGERPRINT_PATHS = [
+  "M13 31c0-11 8-19 19-19s19 8 19 19",
+  "M19 32c0-8 5-14 13-14s13 6 13 14c0 9 1 15 4 20",
+  "M25 32c0-5 3-8 7-8s7 3 7 8c0 12 1 20 4 25",
+  "M32 30c1 0 1 2 1 4 0 12 0 20 3 25",
+  "M19 38c0 7-1 12-4 17",
+  "M25 38c0 10-1 15-3 19",
+  "M51 37c0 4 1 7 2 10",
+];
 
 const POLL_MS = 300;
 const RETRY_MS = 400;
-const SUCCESS_HOLD_MS = 1500;
-const SUCCESS_FADE_MS = 300;
 const MAX_DEVICE_ERRORS = 2;
 const ARM_BUDGET_MS = 120000;
 const MIN_ARM_MS = 10000;
@@ -129,29 +136,73 @@ const REARMABLE: VerifyResultCode[] = ["device-error", "unknown"];
 interface LockClasses {
   Container: string;
   Indicators: string;
-  IncorrectPIN: string;
+  DigitIndicator?: string;
+  NumericButtonInput?: string;
+  ForgotPINButton?: string;
 }
 
+interface RectLike {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+function isValidRect(r: RectLike | null | undefined): r is RectLike {
+  return (
+    !!r &&
+    Number.isFinite(r.top) &&
+    Number.isFinite(r.bottom) &&
+    Number.isFinite(r.left) &&
+    Number.isFinite(r.right) &&
+    r.right > r.left &&
+    r.bottom > r.top
+  );
+}
+
+function rectsOverlap(a: RectLike, b: RectLike): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+let rendererId = 0;
+
 export const lockUI = {
-  el: null as HTMLDivElement | null,
+  root: null as HTMLDivElement | null,
+  svg: null as SVGSVGElement | null,
+  halo: null as SVGCircleElement | null,
+  labelEl: null as HTMLDivElement | null,
   doc: null as Document | null,
-  timer: null as ReturnType<typeof setInterval> | null,
+  animation: null as Animation | null,
+  lastVisualState: null as VisualState | null,
+  currentStateName: null as string | null,
+  currentOpts: {} as { arg?: number; onPress?: () => void },
   _classes: null as LockClasses | null,
-  _holding: false,
-  _holdTimer: null as ReturnType<typeof setTimeout> | null,
   _onPress: null as (() => void) | null,
+  _successTimer: null as ReturnType<typeof setTimeout> | null,
 
   classes(): LockClasses | null {
     if (this._classes) return this._classes;
     try {
+      // Exact class set from FlightDan/FingerprintUnlock-SteamOS bridge/index.js
       this._classes = findModule(
         (m: any) =>
           m &&
           typeof m === "object" &&
-          typeof m.Container === "string" &&
-          typeof m.Indicators === "string" &&
-          typeof m.IncorrectPIN === "string"
-      ) as LockClasses;
+          ["Container", "Indicators", "DigitIndicator", "NumericButtonInput", "ForgotPINButton"].every(
+            (k) => typeof m[k] === "string"
+          )
+      ) as LockClasses | null;
+
+      if (!this._classes) {
+        // Fallback if Steam updated class names and only Container/Indicators remain
+        this._classes = findModule(
+          (m: any) =>
+            m &&
+            typeof m === "object" &&
+            typeof m.Container === "string" &&
+            typeof m.Indicators === "string"
+        ) as LockClasses | null;
+      }
     } catch (e) {
       log("lock class module lookup failed", e);
     }
@@ -167,62 +218,241 @@ export const lockUI = {
     }
   },
 
-  setState(name: string, opts: { arg?: number; onPress?: () => void } = {}): void {
-    const s = STATES[name];
-    if (!s) return;
+  lockScreenElement(): HTMLElement | null {
     try {
-      this.clearHold();
-      if (!this.mount() || !this.el) return;
-      const label = opts.arg != null ? t(s.labelKey, [opts.arg]) : t(s.labelKey);
-      this.el.textContent = `${s.glyph}  ${label}`;
-      this.el.style.color = s.color;
-      this.el.style.opacity = "1";
-      this.setAction(s.button ? opts.onPress ?? null : null);
-      if (s.pill) Object.assign(this.el.style, PILL_STYLE);
-    } catch (e) {
-      log("setState failed", e);
+      const doc = this.spDoc();
+      const cls = this.classes();
+      if (!doc || !cls) return null;
+      const ind = doc.querySelector("." + cls.Indicators);
+      return ind ? (ind.closest("." + cls.Container) as HTMLElement | null) : null;
+    } catch {
+      return null;
     }
   },
 
-  clearHold(): void {
-    if (this._holdTimer) clearTimeout(this._holdTimer);
-    this._holdTimer = null;
-    this._holding = false;
-  },
-
-  flash(name: string, ms: number): void {
+  lockScreenOpacity(element: HTMLElement | null): number | null {
     try {
-      this.setState(name);
-      if (!this.el) return;
-      if (this.timer) clearInterval(this.timer);
-      this.timer = null;
-      this._holding = true;
-      const el = this.el;
-      this._holdTimer = setTimeout(() => {
-        try {
-          el.style.opacity = "0";
-        } catch {
-          /* non-fatal */
+      if (!element || !element.isConnected) return null;
+      const view = element.ownerDocument?.defaultView;
+      if (!view) return null;
+      let opacity = 1;
+      for (let node: HTMLElement | null = element; node && node.nodeType === 1; node = node.parentElement) {
+        const style = view.getComputedStyle(node);
+        const value = Number(style.opacity);
+        if (
+          style.display === "none" ||
+          style.visibility === "hidden" ||
+          style.visibility === "collapse" ||
+          !Number.isFinite(value)
+        ) {
+          return null;
         }
-        this._holdTimer = setTimeout(() => {
-          this._holding = false;
-          this.unmount(true);
-        }, SUCCESS_FADE_MS);
-      }, ms);
-    } catch (e) {
-      log("flash failed", e);
-      this._holding = false;
+        opacity *= Math.max(0, Math.min(1, value));
+      }
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && opacity > 0 ? opacity : null;
+    } catch {
+      return null;
     }
+  },
+
+  computeLayout(doc: Document): {
+    x: number;
+    y: number;
+    size: number;
+    color: string;
+    showLabel: boolean;
+  } | null {
+    const view = doc.defaultView;
+    if (!view || !Number.isFinite(view.innerWidth) || !Number.isFinite(view.innerHeight)) return null;
+
+    const cls = this.classes();
+    const indicatorsEl = cls ? doc.querySelector("." + cls.Indicators) : null;
+    const digitEl = cls?.DigitIndicator ? doc.querySelector("." + cls.DigitIndicator) : null;
+    const keypadEls = cls?.NumericButtonInput ? Array.from(doc.querySelectorAll("." + cls.NumericButtonInput)) : [];
+    const footerEls = cls?.ForgotPINButton ? Array.from(doc.querySelectorAll("." + cls.ForgotPINButton)) : [];
+
+    const indicators = indicatorsEl?.getBoundingClientRect();
+    const digit = digitEl?.getBoundingClientRect();
+
+    let themeColor = "#68747e";
+    if (digitEl) {
+      const computed = view.getComputedStyle(digitEl);
+      const usable = (c: string) => c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)";
+      if (usable(computed.borderTopColor)) themeColor = computed.borderTopColor;
+      else if (usable(computed.color)) themeColor = computed.color;
+    }
+
+    if (isValidRect(indicators) && isValidRect(digit) && keypadEls.length > 0) {
+      const size = Math.max(56, Math.min(64, (digit.right - digit.left) * 2.5));
+      const x = (indicators.left + indicators.right - size) / 2;
+      const y = indicators.bottom + 30;
+      const blocked = [...keypadEls, ...footerEls]
+        .map((el) => el.getBoundingClientRect())
+        .filter(isValidRect);
+      const iconBox: RectLike = {
+        left: x - 5,
+        top: y,
+        right: x + size + 5,
+        bottom: y + size,
+      };
+      const inBounds =
+        iconBox.left >= 0 &&
+        iconBox.top >= 0 &&
+        iconBox.right <= view.innerWidth &&
+        iconBox.bottom <= view.innerHeight;
+      if (inBounds && !blocked.some((r) => rectsOverlap(iconBox, r))) {
+        const labelBox: RectLike = {
+          left: x - 90,
+          top: y + size + 4,
+          right: x + size + 90,
+          bottom: y + size + 30,
+        };
+        const labelFits =
+          labelBox.bottom <= view.innerHeight && !blocked.some((r) => rectsOverlap(labelBox, r));
+        return { x, y, size, color: themeColor, showLabel: labelFits };
+      }
+    }
+
+    // Fallback: anchor under .Indicators or near the bottom-center of the screen
+    const size = 56;
+    if (isValidRect(indicators)) {
+      const x = (indicators.left + indicators.right - size) / 2;
+      const y = Math.min(view.innerHeight - size - 36, indicators.bottom + 24);
+      return { x, y, size, color: themeColor, showLabel: true };
+    }
+
+    return {
+      x: (view.innerWidth - size) / 2,
+      y: Math.max(24, view.innerHeight - size - 56),
+      size,
+      color: themeColor,
+      showLabel: true,
+    };
+  },
+
+  cancelAnimation(): void {
+    if (this.animation) {
+      try {
+        this.animation.cancel();
+      } catch {
+        /* non-fatal */
+      }
+      this.animation = null;
+    }
+  },
+
+  ensureMounted(doc: Document): boolean {
+    if (!doc.body) return false;
+    if (this.root && this.doc === doc && doc.body.contains(this.root)) return true;
+    this.unmount(true);
+    this.doc = doc;
+
+    const root = doc.createElement("div");
+    Object.assign(root.style, {
+      position: "fixed",
+      zIndex: "7000",
+      pointerEvents: "none",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      opacity: "1",
+      transition: "opacity 150ms ease",
+    });
+
+    const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("aria-hidden", "true");
+    Object.assign(svg.style, {
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.8",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      display: "block",
+    });
+
+    const gradId = `decky-fp-glow-${++rendererId}`;
+    const defs = doc.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const gradient = doc.createElementNS("http://www.w3.org/2000/svg", "radialGradient");
+    gradient.setAttribute("id", gradId);
+    for (const [offset, opacity] of [
+      ["0%", "1"],
+      ["100%", "0"],
+    ]) {
+      const stop = doc.createElementNS("http://www.w3.org/2000/svg", "stop");
+      stop.setAttribute("offset", offset);
+      stop.setAttribute("stop-color", "#78b985");
+      stop.setAttribute("stop-opacity", opacity);
+      gradient.appendChild(stop);
+    }
+    defs.appendChild(gradient);
+    svg.appendChild(defs);
+
+    const halo = doc.createElementNS("http://www.w3.org/2000/svg", "circle");
+    halo.setAttribute("cx", "32");
+    halo.setAttribute("cy", "32");
+    halo.setAttribute("r", "25");
+    halo.setAttribute("fill", `url(#${gradId})`);
+    halo.setAttribute("stroke", "none");
+    Object.assign(halo.style, { opacity: "0", transformOrigin: "32px 32px" });
+    svg.appendChild(halo);
+
+    for (const d of FINGERPRINT_PATHS) {
+      const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    }
+
+    const labelEl = doc.createElement("div");
+    Object.assign(labelEl.style, {
+      marginTop: "6px",
+      fontSize: "13px",
+      fontWeight: "400",
+      whiteSpace: "nowrap",
+      textAlign: "center",
+      textShadow: "0 1px 3px rgba(0,0,0,0.75)",
+    });
+
+    labelEl.addEventListener("click", (ev) => {
+      const fn = this._onPress;
+      if (!fn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.setAction(null);
+      try {
+        fn();
+      } catch (e) {
+        log("re-arm handler threw", e);
+      }
+    });
+
+    const shade = (v: string) => {
+      if (this._onPress && this.labelEl) this.labelEl.style.background = `rgba(255,255,255,${v})`;
+    };
+    labelEl.addEventListener("pointerdown", () => shade("0.20"));
+    labelEl.addEventListener("pointerup", () => shade("0.10"));
+    labelEl.addEventListener("pointercancel", () => shade("0.10"));
+
+    root.appendChild(svg);
+    root.appendChild(labelEl);
+    doc.body.appendChild(root);
+
+    this.root = root;
+    this.svg = svg;
+    this.halo = halo;
+    this.labelEl = labelEl;
+    return true;
   },
 
   setAction(fn: (() => void) | null): void {
-    if (!this.el) return;
+    if (!this.labelEl) return;
     this._onPress = typeof fn === "function" ? fn : null;
     const styles: Partial<CSSStyleDeclaration> = this._onPress
       ? {
           pointerEvents: "auto",
           cursor: "pointer",
-          padding: "11px 24px",
+          padding: "8px 18px",
           borderRadius: "3px",
           background: "rgba(255,255,255,0.10)",
           border: "1px solid rgba(255,255,255,0.30)",
@@ -235,91 +465,135 @@ export const lockUI = {
           background: "transparent",
           border: "0",
         };
-    Object.assign(this.el.style, styles);
+    Object.assign(this.labelEl.style, styles);
   },
 
-  mount(): boolean {
+  renderCurrent(): void {
+    if (!this.currentStateName) return;
+    this.setState(this.currentStateName, this.currentOpts);
+  },
+
+  setState(name: string, opts: { arg?: number; onPress?: () => void } = {}): void {
+    const s = STATES[name];
+    if (!s) return;
+    this.currentStateName = name;
+    this.currentOpts = opts || {};
+
     try {
       const doc = this.spDoc();
-      if (!doc || !doc.body) return false;
-      if (this.el && this.doc === doc && doc.body.contains(this.el)) return true;
-      this.unmount();
-      this.doc = doc;
-      this.el = doc.createElement("div");
-      Object.assign(this.el.style, {
-        position: "fixed",
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: "7000",
-        pointerEvents: "none",
-        display: "flex",
-        alignItems: "center",
-        whiteSpace: "nowrap",
-        fontSize: "16px",
-        fontWeight: "400",
-        opacity: "1",
-        transition: `color 150ms ease, opacity ${SUCCESS_FADE_MS}ms ease`,
-      });
-      this.el.addEventListener("click", (ev) => {
-        const fn = this._onPress;
-        if (!fn) return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.setAction(null);
-        try {
-          fn();
-        } catch (e) {
-          log("re-arm handler threw", e);
-        }
-      });
-      const shade = (v: string) => {
-        if (this._onPress && this.el) this.el.style.background = `rgba(255,255,255,${v})`;
-      };
-      this.el.addEventListener("pointerdown", () => shade("0.20"));
-      this.el.addEventListener("pointerup", () => shade("0.10"));
-      this.el.addEventListener("pointercancel", () => shade("0.10"));
+      const layout = doc ? this.computeLayout(doc) : null;
+      if (!doc || !layout || !this.ensureMounted(doc) || !this.root || !this.svg || !this.halo || !this.labelEl) {
+        return;
+      }
 
-      doc.body.appendChild(this.el);
-      this.reposition();
-      this.timer = setInterval(() => this.reposition(), 500);
-      return true;
+      const centerOffset = 0;
+      this.root.style.left = `${layout.x + layout.size / 2 + centerOffset}px`;
+      this.root.style.top = `${layout.y}px`;
+      this.root.style.transform = "translateX(-50%)";
+      this.root.style.opacity = "1";
+
+      this.svg.style.width = `${layout.size}px`;
+      this.svg.style.height = `${layout.size}px`;
+      const iconColor =
+        s.visual === "no-match"
+          ? "#cf6b6b"
+          : s.visual === "success"
+          ? "#78b985"
+          : layout.color || "#68747e";
+      this.svg.style.color = iconColor;
+
+      const label = this.currentOpts.arg != null ? t(s.labelKey, [this.currentOpts.arg]) : t(s.labelKey);
+      this.labelEl.textContent = label;
+      this.labelEl.style.color = s.color || iconColor;
+      this.labelEl.style.display = layout.showLabel || s.button ? "block" : "none";
+      this.setAction(s.button ? this.currentOpts.onPress ?? null : null);
+
+      if (s.visual !== this.lastVisualState) {
+        this.cancelAnimation();
+        const reduce = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (!reduce && s.visual === "no-match" && typeof this.svg.animate === "function") {
+          this.animation = this.svg.animate(
+            [
+              { transform: "translateX(0)" },
+              { transform: "translateX(-5px)" },
+              { transform: "translateX(5px)" },
+              { transform: "translateX(-2px)" },
+              { transform: "translateX(0)" },
+            ],
+            { duration: 340, easing: "ease-out" }
+          );
+        } else if (!reduce && s.visual === "success" && typeof this.halo.animate === "function") {
+          this.animation = this.halo.animate(
+            [
+              { opacity: 0, transform: "scale(.7)" },
+              { opacity: 0.22, transform: "scale(1)" },
+              { opacity: 0, transform: "scale(1.25)" },
+            ],
+            { duration: 600, easing: "ease-out", iterations: Infinity }
+          );
+        }
+        this.lastVisualState = s.visual;
+      }
     } catch (e) {
-      log("mount failed", e);
-      return false;
+      log("setState failed", e);
     }
   },
 
-  reposition(): void {
-    try {
-      if (!this.el || !this.doc) return;
-      const cls = this.classes();
-      const anchor = cls && this.doc.querySelector("." + cls.Indicators);
-      if (anchor) {
-        const r = anchor.getBoundingClientRect();
-        this.el.style.top = Math.round(r.bottom + 14) + "px";
-      } else {
-        this.el.style.top = "58%";
+  watchSuccess(element: HTMLElement | null): void {
+    this.stopSuccess();
+    this.setState("success");
+    const deadline = Date.now() + 10000;
+    const check = () => {
+      if (!element) {
+        if (Date.now() < deadline - 8500) {
+          this._successTimer = setTimeout(check, 50);
+          return;
+        }
+        this.stopSuccess();
+        return;
       }
-    } catch {
-      /* non-fatal */
+      const opacity = this.lockScreenOpacity(element);
+      if (opacity === null || Date.now() >= deadline) {
+        this.stopSuccess();
+        return;
+      }
+      if (this.root) this.root.style.opacity = String(opacity);
+      this._successTimer = setTimeout(check, 50);
+    };
+    check();
+  },
+
+  stopSuccess(): void {
+    if (this._successTimer) {
+      clearTimeout(this._successTimer);
+      this._successTimer = null;
     }
+    this.unmount(true);
   },
 
   unmount(force = false): void {
-    if (this._holding && !force) return;
+    if (this._successTimer && !force) return;
+    if (this._successTimer) {
+      clearTimeout(this._successTimer);
+      this._successTimer = null;
+    }
+    this.cancelAnimation();
     try {
-      if (this.timer) clearInterval(this.timer);
-      this.timer = null;
-      if (this._holdTimer) clearTimeout(this._holdTimer);
-      this._holdTimer = null;
-      this._holding = false;
-      if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el);
+      if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
     } catch {
       /* non-fatal */
     }
-    this.el = null;
+    this.root = null;
+    this.svg = null;
+    this.halo = null;
+    this.labelEl = null;
     this.doc = null;
     this._onPress = null;
+    this.lastVisualState = null;
+    if (force) {
+      this.currentStateName = null;
+      this.currentOpts = {};
+    }
   },
 };
 
@@ -354,15 +628,24 @@ export const watcher = {
   },
 
   tick(): void {
-    this.onStateChange(isLocked());
+    const locked = isLocked();
+    if (locked !== this.lastKnown) {
+      this.onStateChange(locked);
+    } else if (locked && isEnabledLocal() && lockUI.currentStateName && lockUI.currentStateName !== "success") {
+      // Keep re-evaluating layout as Steam's lock-screen entrance animation settles
+      lockUI.renderCurrent();
+    }
   },
 
   onStateChange(locked: boolean): void {
-    if (locked === this.lastKnown) return;
     this.lastKnown = locked;
     log(locked ? "lock screen up" : "lock screen gone");
-    if (locked) void this.beginVerify();
-    else this.abort();
+    if (locked) {
+      if (lockUI._successTimer) lockUI.stopSuccess();
+      void this.beginVerify();
+    } else {
+      this.abort();
+    }
   },
 
   clearCountdown(): void {
@@ -458,7 +741,8 @@ export const watcher = {
 
         if (res?.result === "match") {
           log("match -> unlocking");
-          lockUI.flash("success", SUCCESS_HOLD_MS);
+          const screen = lockUI.lockScreenElement();
+          lockUI.watchSuccess(screen);
           unlock();
           break;
         }

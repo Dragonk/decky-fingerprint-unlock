@@ -1,6 +1,6 @@
 {
   "name": "decky-fingerprint-unlock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Decky Loader plugin for Gaming Mode fingerprint unlock and diagnostics on SteamOS, CachyOS Handheld, and Bazzite",
   "type": "module",
   "scripts": {

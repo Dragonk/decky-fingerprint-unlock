@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 - 2026-12-02
+
+- Restored the animated SVG fingerprint icon on the Gaming Mode lock screen (matching `FlightDan/FingerprintUnlock-SteamOS` `bridge/index.js` layout and animations, with safe bottom-center fallback and localized PL/EN status text).
+
 ## 0.1.0 - 2026-12-02
 
 - Initial release forked from `FlightDan/FingerprintUnlock-SteamOS` (`podothecat/decky-fingerprint-unlock`) with hardware/OS insights from `Dragonk/rog-xbox-ally-x-steamos/fingerprint-ft9769`.
