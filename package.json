@@ -1,6 +1,6 @@
 {
   "name": "decky-fingerprint-unlock",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Decky Loader plugin for Gaming Mode fingerprint unlock and diagnostics on SteamOS, CachyOS Handheld, and Bazzite",
   "type": "module",
   "scripts": {
@@ -25,13 +25,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Dragonk/rog-xbox-ally-x-steamos.git",
-    "directory": "fingerprint-ft9769/decky-plugin"
+    "url": "git+https://github.com/Dragonk/decky-fingerprint-unlock.git"
   },
   "bugs": {
-    "url": "https://github.com/Dragonk/rog-xbox-ally-x-steamos/issues"
+    "url": "https://github.com/Dragonk/decky-fingerprint-unlock/issues"
   },
-  "homepage": "https://github.com/Dragonk/rog-xbox-ally-x-steamos/tree/main/fingerprint-ft9769/decky-plugin#readme",
+  "homepage": "https://github.com/Dragonk/decky-fingerprint-unlock#readme",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.16.5",

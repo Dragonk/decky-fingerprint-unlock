@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package Decky Fingerprint Unlock into a Decky-installable zip."""
+"""Package Ally Fingerprint into a Decky-installable zip."""
 
 from __future__ import annotations
 

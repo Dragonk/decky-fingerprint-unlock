@@ -101,7 +101,7 @@ export function QuickPanel() {
       const res = await getDiagnosticsText();
       setDiagReport(res.report);
       toaster.toast({
-        title: t("Fingerprint Unlock"),
+        title: t("Ally Fingerprint"),
         body: t("Diagnostic report ready"),
       });
     } catch (e) {

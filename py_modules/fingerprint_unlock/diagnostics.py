@@ -55,7 +55,7 @@ def format_diagnostics_report(status: dict[str, Any]) -> str:
     budget = status.get("budget") or {}
 
     lines = [
-        "=== Decky Fingerprint Unlock Diagnostics ===",
+        "=== Ally Fingerprint Diagnostics ===",
         f"User: {status.get('user', '?')}",
         f"Distro: {distro.get('pretty_name', '?')} (family={distro.get('family', '?')}, id={distro.get('id', '?')})",
         "",

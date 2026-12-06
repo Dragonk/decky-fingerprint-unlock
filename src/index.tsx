@@ -49,8 +49,8 @@ export default definePlugin(() => {
   };
 
   return {
-    name: "Fingerprint Unlock",
-    titleView: <div className={staticClasses.Title}>{t("Fingerprint Unlock")}</div>,
+    name: "Ally Fingerprint",
+    titleView: <div className={staticClasses.Title}>{t("Ally Fingerprint")}</div>,
     content: <Content />,
     icon: <FaFingerprint />,
     onDismount() {

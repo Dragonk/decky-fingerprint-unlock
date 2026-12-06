@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3 - 2026-12-06
+
+- Consolidate the fingerprint plugin, setup script, diagnostics and guard into
+  the single `Dragonk/decky-fingerprint-unlock` repository.
+- Rename the plugin to **Ally Fingerprint** (folder and Decky menu name) and
+  migrate settings from `Fingerprint Unlock` / `decky-fingerprint-unlock`.
+- The setup script now installs this fork from the repository's latest release
+  instead of the upstream FlightDan plugin, and removes the old plugin folder.
+- `package.json` now declares this repository, so DeckyHub can verify the
+  installed copy and offer updates.
+
 ## 0.1.2 - 2026-12-02
 
 - Changed plugin display/folder name in `plugin.json` and `src/index.tsx` from `decky-fingerprint-unlock` to clean `Fingerprint Unlock`.

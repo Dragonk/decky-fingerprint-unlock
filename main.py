@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,16 @@ class Plugin:
             or getattr(decky, "DECKY_PLUGIN_SETTINGS_DIR", None)
             or str(PLUGIN_ROOT / "settings")
         )
+        settings_path = Path(settings_dir)
+        if not (settings_path / "settings.json").exists():
+            # Migrate settings from the old plugin names once, so renaming the
+            # plugin does not reset the user's preferences.
+            for legacy in ("Fingerprint Unlock", "decky-fingerprint-unlock"):
+                candidate = settings_path.parent / legacy / "settings.json"
+                if candidate.is_file():
+                    settings_path.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(candidate, settings_path / "settings.json")
+                    break
         self._settings = SettingsStore(settings_dir)
 
         decky.logger.info("decky-fingerprint-unlock: backend up, user=%r", self._user)
