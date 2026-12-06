@@ -30,7 +30,8 @@
 
 set -u
 
-GUARD_BASE="/home/deck/fingerprint-guard"
+DECKUSER="${SUDO_USER:-deck}"
+GUARD_BASE="/home/$DECKUSER/fingerprint-guard"
 LOG_FILE="$GUARD_BASE/guard.log"
 SELF_PATH="$GUARD_BASE/fingerprint-guard.sh"
 UNIT_SERVICE="/etc/systemd/system/fingerprint-guard.service"
@@ -253,7 +254,7 @@ cmd_status() {
   fi
   echo "kde-fingerprint:      $([ -f /usr/lib/pam.d/kde-fingerprint ] && echo 'usluga obecna' || echo BRAK)"
   local P
-  P="$(ls /home/deck/homebrew/plugins 2>/dev/null | grep -i finger | head -n1)"
+  P="$(ls "/home/$DECKUSER/homebrew/plugins" 2>/dev/null | grep -i finger | head -n1)"
   echo "Plugin Decky:         ${P:-nie znaleziono}"
   echo "Usługa systemd:       $([ -f "$UNIT_SERVICE" ] && echo OK || echo 'nie zainstalowana (sudo ./fingerprint-guard.sh install)')"
   echo "Timer:                $([ -f "$UNIT_TIMER" ] && echo OK || echo BRAK)"
@@ -275,6 +276,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+Environment=SUDO_USER=$DECKUSER
 ExecStart=$SELF_PATH run
 EOF
 

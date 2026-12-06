@@ -10,10 +10,12 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+MODULE = ROOT
 OUT_DIR = ROOT / "out"
 
 INCLUDE_FILES = ["plugin.json", "package.json", "main.py", "README.md", "LICENSE"]
 INCLUDE_DIRS = ["dist", "py_modules"]
+SETUP_FILES = ["fingerprint-ft9769-setup.sh", "fingerprint-guard-ft9769.sh", "fingerprint-diag.sh"]
 
 EXCLUDE_NAMES = {"__pycache__", ".DS_Store", "node_modules", ".git"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".map", ".tmp"}
@@ -38,6 +40,10 @@ def collect() -> list[tuple[Path, Path]]:
         for path in sorted(base.rglob("*")):
             if path.is_file() and keep(path.relative_to(ROOT)):
                 entries.append((path, path.relative_to(ROOT)))
+    for name in SETUP_FILES:
+        path = MODULE / name
+        if path.is_file():
+            entries.append((path, Path("setup") / name))
     return entries
 
 

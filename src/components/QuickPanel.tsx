@@ -11,8 +11,10 @@ import { toaster } from "@decky/api";
 import {
   getDiagnosticsText,
   getSettings,
+  getSetupState,
   getStatus,
   getSteamLanguage,
+  runSetup,
   updateSettings,
 } from "../api";
 import {
@@ -25,7 +27,7 @@ import {
   useLang,
 } from "../i18n";
 import { isEnabledLocal, setEnabledLocal, stores, watcher } from "../lockScreen";
-import type { LanguagePref, PamServiceStatus, PluginSettings, StatusResponse } from "../types";
+import type { LanguagePref, PamServiceStatus, PluginSettings, SetupState, StatusResponse } from "../types";
 
 const DEFAULT_SETTINGS: PluginSettings = {
   enabled: isEnabledLocal(),
@@ -49,18 +51,21 @@ export function QuickPanel() {
   const [busy, setBusy] = useState(false);
   const [diagReport, setDiagReport] = useState<string | null>(null);
   const [steamLang, setSteamLang] = useState<string | undefined>(undefined);
+  const [setup, setSetup] = useState<SetupState | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [cfg, st, langRes] = await Promise.all([
+      const [cfg, st, langRes, setupRes] = await Promise.all([
         getSettings(),
         getStatus(),
         getSteamLanguage().catch(() => ({ language: undefined })),
+        getSetupState().catch(() => null),
       ]);
       setSettings(cfg);
       setEnabledLocal(cfg.enabled);
       setStatus(st);
+      setSetup(setupRes);
       const detected = langRes.language || detectSpUrlLanguage(window.location?.search);
       setSteamLang(detected);
       setLang(pickLang(navigator.language, detected, cfg.language));
@@ -74,6 +79,14 @@ export function QuickPanel() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!setup?.running) return;
+    const id = setInterval(() => {
+      void refresh();
+    }, 2000);
+    return () => clearInterval(id);
+  }, [setup?.running, refresh]);
 
   const applySetting = async (patch: Partial<PluginSettings>) => {
     const next = { ...settings, ...patch };
@@ -89,6 +102,16 @@ export function QuickPanel() {
       setSettings(saved);
     } catch {
       /* keep optimistic state */
+    }
+  };
+
+  const startSetup = async () => {
+    try {
+      const next = await runSetup();
+      setSetup(next);
+      void refresh();
+    } catch (e) {
+      setSetup((prev) => (prev ? { ...prev, error: String(e) } : prev));
     }
   };
 
@@ -127,8 +150,51 @@ export function QuickPanel() {
     ? status.sensors.map((s) => `${s.vendor} ${s.model} (${s.vid_pid})`).join(", ")
     : t("No USB sensor detected");
 
+  const setupNeeded = !!setup && (!setup.fprintd || setup.enrolled === 0 || !setup.guard);
+
   return (
     <div>
+      {setupNeeded ? (
+        <PanelSection title={t("Setup")}>
+          {row(t("Reader"), setup.fprintd ? t("Ready") : t("Missing"))}
+          {row(t("libfprint"), setup.libfprint ? t("Ready") : t("Missing"))}
+          {row(t("Enrolled prints"), setup.enrolled)}
+          {row(t("PAM"), setup.pam_sudo && setup.pam_polkit ? t("Ready") : t("Missing"))}
+          {row(t("Guard"), setup.guard ? t("Ready") : t("Missing"))}
+          {setup.running ? row(t("Step"), setup.step) : null}
+          {setup.running && setup.step === "enroll" ? (
+            <PanelSectionRow>
+              <div style={{ fontSize: "12px", lineHeight: "1.4", padding: "4px 0", color: "#ffc82c" }}>
+                {t("Touch the power button when asked.")}
+              </div>
+            </PanelSectionRow>
+          ) : null}
+          {setup.error ? (
+            <PanelSectionRow>
+              <div style={{ fontSize: "12px", lineHeight: "1.4", padding: "4px 0", color: "#ff7b7b" }}>
+                {setup.error}
+              </div>
+            </PanelSectionRow>
+          ) : null}
+          {setup.log ? (
+            <PanelSectionRow>
+              <div style={{ whiteSpace: "pre-wrap", fontSize: "11px", lineHeight: "1.35", opacity: 0.7 }}>
+                {setup.log}
+              </div>
+            </PanelSectionRow>
+          ) : null}
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={busy || setup.running}
+              onClick={() => void startSetup()}
+            >
+              {setup.running ? t("Setting up…") : t("Set up fingerprint")}
+            </ButtonItem>
+          </PanelSectionRow>
+        </PanelSection>
+      ) : null}
+
       <PanelSection title={t("Unlock")}>
         <PanelSectionRow>
           <ToggleField
@@ -187,6 +253,15 @@ export function QuickPanel() {
         ) : (
           row(t("Status"), busy ? t("Checking...") : t("Unknown"))
         )}
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={busy || !!setup?.running || !setup?.fprintd}
+            onClick={() => void startSetup()}
+          >
+            {t("Add another finger")}
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title={t("Hardware & System")}>

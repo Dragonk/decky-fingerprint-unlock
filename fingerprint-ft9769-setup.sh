@@ -33,7 +33,8 @@
 
 set -u
 
-WORKDIR="/home/deck/fingerprint-ft9769"
+DECKUSER="${SUDO_USER:-deck}"
+WORKDIR="/home/$DECKUSER/fingerprint-ft9769"
 LOG_FILE="$WORKDIR/setup.log"
 MIRROR="https://geo.mirror.pkgbuild.com/extra/os/x86_64"
 
@@ -310,13 +311,21 @@ cmd_enroll() {
   local M ANS
   M="$(ls /usr/lib/security/pam_fprintd.so /usr/lib64/security/pam_fprintd.so 2>/dev/null | head -n1)"
   if [ -n "$M" ]; then
-    read -r -p "Podpiac palec do sudo/polkit (wpis 'sufficient', haslo zawsze zostaje)? [t/N] " ANS
+    if [ "${ASSUME_YES:-0}" = "1" ]; then
+      ANS=t
+    else
+      read -r -p "Podpiac palec do sudo/polkit (wpis 'sufficient', haslo zawsze zostaje)? [t/N] " ANS
+    fi
     case "$ANS" in [tT]*) pam_add ;; *) echo "Pominieto PAM."; ;; esac
   else
     echo "pam_fprintd.so niedostepny, pomijam PAM."
   fi
 
-  read -r -p "Zainstalowac plugin Decky Ally Fingerprint (game mode)? [t/N] " ANS
+  if [ "${SKIP_PLUGIN:-0}" = "1" ]; then
+    ANS=n
+  else
+    read -r -p "Zainstalowac plugin Decky Ally Fingerprint (game mode)? [t/N] " ANS
+  fi
   case "$ANS" in
     [tT]*) install_plugin || echo "Sprawdz Decky Loader (getdecky.xyz) i: sudo $0 plugin" ;;
     *) echo "Pominieto plugin (pozniej: sudo $0 plugin)." ;;

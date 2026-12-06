@@ -109,6 +109,16 @@ const FINGER_LABELS: Record<string, string> = {
 const PL: Record<string, string> = {
   // Plugin & sections
   "Ally Fingerprint": "Odblokowanie odciskiem palca",
+  "Setup": "Konfiguracja",
+  "Reader": "Czytnik",
+  "Ready": "Gotowe",
+  "PAM": "PAM",
+  "Guard": "Strażnik",
+  "Step": "Krok",
+  "Set up fingerprint": "Skonfiguruj odcisk palca",
+  "Setting up…": "Konfigurowanie…",
+  "Touch the power button when asked.": "Dotknij przycisku zasilania, gdy pojawi się prośba.",
+  "Add another finger": "Dodaj kolejny palec",
   "Unlock": "Odblokowanie",
   "Enrolled Fingerprints": "Zapisane odciski palców",
   "Hardware & System": "Sprzęt i system",

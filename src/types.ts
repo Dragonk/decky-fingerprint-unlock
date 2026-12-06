@@ -102,3 +102,21 @@ export interface VerifyResponse {
   code?: number | null;
   budget?: ThermalBudget;
 }
+
+export interface SetupState {
+  user: string;
+  distro: string;
+  fprintd: boolean;
+  libfprint: boolean;
+  pam_module: boolean;
+  pam_sudo: boolean;
+  pam_polkit: boolean;
+  enrolled: number;
+  prints: string[];
+  guard: boolean;
+  running: boolean;
+  step: string;
+  log: string;
+  error: string;
+  setup_present: boolean;
+}

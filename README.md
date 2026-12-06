@@ -29,12 +29,16 @@ then either:
   **Install Plugin from URL** with the ZIP link; or
 - unpack the ZIP into `~/homebrew/plugins/` and restart Decky Loader.
 
-Open **Ally Fingerprint** in the Quick Access Menu, check **Hardware & System**
-and **Enrolled Fingerprints**, and enable **Enable fingerprint unlock**.
+Open **Ally Fingerprint** in the Quick Access Menu. If the sensor is not set
+up yet, the **Setup** section offers **Set up fingerprint**: it installs
+fprintd/libfprint, enrolls a finger (touch the power button when asked), adds
+the PAM entries and installs the guard. No terminal is needed. Then enable
+**Enable fingerprint unlock**.
 
-## Set up the sensor
+## Manual sensor setup (optional)
 
-On the device, in Desktop Mode or over SSH:
+The Decky panel does the same steps without a terminal. The scripts remain for
+Desktop Mode/SSH use:
 
 ```bash
 curl -LO https://raw.githubusercontent.com/Dragonk/decky-fingerprint-unlock/main/fingerprint-ft9769-setup.sh

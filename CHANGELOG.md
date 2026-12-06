@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 - 2026-12-06
+
+- **One-click setup from the Decky panel.** A clean install now offers a
+  Setup section that installs fprintd/libfprint, enrolls a finger, adds the
+  PAM entries and installs the update-surviving guard. No terminal or separate
+  `fingerprint-ft9769-setup.sh` run is required.
+- The panel shows the setup steps, the log and a clear "touch the power button"
+  prompt during enrollment.
+- The setup script and guard are bundled in the release ZIP; the standalone
+  scripts remain for manual use.
+- The guard and setup script now use the target user's home instead of a
+  hard-coded `/home/deck`, and the setup script supports non-interactive
+  `ASSUME_YES=1` / `SKIP_PLUGIN=1` runs for the panel.
+
 ## 0.1.3 - 2026-12-06
 
 - Consolidate the fingerprint plugin, setup script, diagnostics and guard into
